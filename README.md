@@ -19,7 +19,7 @@ HOLD is a client-side, zero-knowledge tracking and escalation engine for pending
 - **Portability & Integrations**: Email confirmation parser, `.ics` calendar export (single & batch), formula-safe `.csv` export, and passphrase-encrypted `.enc.json` or plaintext vault backup/import.
 - **Recurring Holds & Benchmarks**: Automatic next-cycle creation on resolution for recurring holds, plus optional anonymous community wait-time benchmarking.
 
-## Tech Stack
+## <img src="./docs/assets/icons/cpu.svg" alt="" width="18" height="18" align="absmiddle" /> Tech Stack
 - **Frontend**: React 19, TypeScript 6, Vite 8, React Router 7, Lucide Icons, `date-fns`
 - **Security**: Web Crypto API (AES-GCM-256, PBKDF2-SHA256, HMAC-SHA256), HIBP k-Anonymity check, CSP & Hosting headers
 - **Backend**: Firebase (Auth, Cloud Firestore with offline persistence, Cloud Storage, optional App Check)
@@ -53,5 +53,5 @@ HOLD is a client-side, zero-knowledge tracking and escalation engine for pending
 - [GitHub Wiki](https://github.com/fam007e/hold/wiki)
 - [Live Website (GitHub Pages)](https://fam007e.github.io/hold/)
 
-## License
+## <img src="./docs/assets/icons/file-text.svg" alt="" width="18" height="18" align="absmiddle" /> License
 Distributed under the MIT License. See [LICENSE](./LICENSE) and [SECURITY.md](./SECURITY.md).

@@ -16,19 +16,25 @@ export function BrandLogo({ size = 26, className }: BrandLogoProps) {
     >
       <defs>
         <linearGradient id="hold-brand-grad" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#6366f1" />
-          <stop offset="100%" stopColor="#8b5cf6" />
+          <stop offset="0%" stopColor="#4f46e5" />
+          <stop offset="100%" stopColor="#7c3aed" />
         </linearGradient>
       </defs>
       <rect x="2" y="2" width="28" height="28" rx="8" fill="url(#hold-brand-grad)" />
-      <circle cx="16" cy="16" r="8.5" stroke="#ffffff" strokeWidth="2" />
       <path
-        d="M16 11.5V16L19.2 18.2"
-        stroke="#ffffff"
+        d="M16 6.5A9.5 9.5 0 1 1 6.5 16"
+        stroke="rgba(255,255,255,0.45)"
         strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <path
+        d="M11.5 11V21M20.5 11V21M11.5 16H20.5"
+        stroke="#ffffff"
+        strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      <circle cx="16" cy="16" r="1.9" fill="#c4b5fd" />
     </svg>
   );
 }
