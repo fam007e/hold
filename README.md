@@ -1,6 +1,8 @@
-# <img src="./public/hold.svg" alt="HOLD logo" width="32" height="32" align="absmiddle" /> HOLD — Pending Life Manager
-
-> "HOLD remembers what the world owes you — and makes sure it doesn't forget."
+<div align="center">
+  <img src="./public/hold.svg" alt="HOLD logo" width="96" height="96" />
+  <h1>HOLD — Pending Life Manager</h1>
+  <p><em>"HOLD remembers what the world owes you — and makes sure it doesn't forget."</em></p>
+</div>
 
 HOLD is a client-side, zero-knowledge tracking and escalation engine for pending life events (insurance claims, refunds, government permits, HR requests, and academic records).
 
