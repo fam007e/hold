@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { useHolds } from '@/hooks/useHolds';
 import { useAuth } from '@/hooks/useAuth';
-import { uploadAttachment } from '@/lib/storage';
+import { uploadAttachment, deleteAttachment } from '@/lib/storage';
+import { validateAttachmentFile } from '@/lib/validation';
 import { CATEGORY_INFO, type HoldCategory, type NewHold as NewHoldType, type Attachment } from '@/lib/types';
 import { EmailParser } from '@/components';
 import './NewHold.css';
@@ -43,15 +44,6 @@ const COMMON_RESOLUTION_DAYS = [
   { value: 60, label: '2 months' },
   { value: 90, label: '3 months' },
 ];
-
-const DEFAULT_RESOLUTION_DAYS: Record<HoldCategory, number> = {
-  finance: 14,
-  healthcare: 30,
-  government: 45,
-  work: 7,
-  education: 30,
-  personal: 7,
-};
 
 export function NewHold() {
   const navigate = useNavigate();
@@ -82,8 +74,10 @@ export function NewHold() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('File must be smaller than 10MB');
+    const fileCheck = validateAttachmentFile(file);
+    if (!fileCheck.valid) {
+      setUploadError(fileCheck.error || 'Invalid file');
+      e.target.value = '';
       return;
     }
 
@@ -110,16 +104,21 @@ export function NewHold() {
     }
   };
 
-  const removeAttachment = (id: string) => {
+  const removeAttachment = async (id: string) => {
+    const target = attachments.find(a => a.id === id);
     setAttachments(prev => prev.filter(a => a.id !== id));
-    // Note: We leave the encrypted file in storage for now (orphaned) to keep client simple.
+    if (target?.storagePath) {
+      try {
+        await deleteAttachment(target.storagePath);
+      } catch (err) {
+        console.error('Failed to delete orphaned attachment:', err);
+      }
+    }
   };
 
   const handleCategoryChange = (newCategory: HoldCategory) => {
     setCategory(newCategory);
-    if (DEFAULT_RESOLUTION_DAYS[newCategory]) {
-      setExpectedResolutionDays(DEFAULT_RESOLUTION_DAYS[newCategory]);
-    }
+    setExpectedResolutionDays(CATEGORY_INFO[newCategory].defaultResolutionDays);
   };
 
   const validateForm = () => {

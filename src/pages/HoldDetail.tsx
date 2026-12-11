@@ -16,15 +16,18 @@ import {
   Calendar,
   FileText,
   Share2,
+  Edit3,
+  X,
 } from 'lucide-react';
 import { useHolds } from '@/hooks/useHolds';
+import { useNotifications } from '@/hooks/useNotifications';
 import { StatusBadge, Timeline, FollowUpGenerator } from '@/components';
 import { CATEGORY_INFO, type HoldCategory, type Attachment } from '@/lib/types';
 import { formatDate, getSuggestedStatus, calculateRiskScore, getRiskLevel, getBenchmark, getEscalationSteps } from '@/lib/utils';
 import { generateICal, downloadFile } from '@/lib/integrations';
 import { useAuth } from '@/hooks/useAuth';
-import { downloadAttachment } from '@/lib/storage';
-import { useState } from 'react';
+import { downloadAttachment, deleteAttachment } from '@/lib/storage';
+import { useState, useEffect } from 'react';
 import './HoldDetail.css';
 
 const CATEGORY_ICONS: Record<HoldCategory, React.ReactNode> = {
@@ -39,17 +42,39 @@ const CATEGORY_ICONS: Record<HoldCategory, React.ReactNode> = {
 export function HoldDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { getHold, deleteHold, resolveHold, updateStatus, contributeToBenchmark } = useHolds();
+  const { getHold, deleteHold, resolveHold, updateStatus, updateHold, contributeToBenchmark, fetchCommunityBenchmark } = useHolds();
   const { encryptionKey } = useAuth();
+  const { addNotification } = useNotifications();
   const [showResolveModal, setShowResolveModal] = useState(false);
   const [resolution, setResolution] = useState({ outcome: '', notes: '' });
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [isContributing, setIsContributing] = useState(false);
   const [contributed, setContributed] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState({ title: '', counterparty: '', expectedResolutionDays: 14, notes: '' });
+  const [communityBenchmark, setCommunityBenchmark] = useState<{ averageDays: number; sampleSize: number } | null>(null);
+
+  const hold = getHold(id!);
+
+  useEffect(() => {
+    if (!hold?.category) return;
+    let cancelled = false;
+    fetchCommunityBenchmark(hold.category)
+      .then((res) => {
+        if (!cancelled) setCommunityBenchmark(res);
+      })
+      .catch(() => {
+        // Fallback silently to static benchmark
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hold?.category, fetchCommunityBenchmark]);
 
   const handleDownload = async (attachment: Attachment) => {
     if (!encryptionKey) {
-      alert('Vault locked. Cannot decrypt file.');
+      addNotification({ type: 'warning', title: 'Vault Locked', message: 'Unlock your vault to decrypt this file.' });
       return;
     }
     setDownloadingId(attachment.id);
@@ -65,9 +90,25 @@ export function HoldDetail() {
       URL.revokeObjectURL(url); // Cleanup after download triggers
     } catch (err) {
       console.error('Download failed', err);
-      alert('Failed to decrypt and download file.');
+      addNotification({ type: 'error', title: 'Download Failed', message: 'Failed to decrypt and download file.' });
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleDeleteAttachment = async (attachment: Attachment) => {
+    if (!hold) return;
+    try {
+      if (attachment.storagePath) {
+        await deleteAttachment(attachment.storagePath);
+      }
+      await updateHold(hold.id, {
+        attachments: hold.attachments.filter(a => a.id !== attachment.id),
+      });
+      addNotification({ type: 'success', title: 'Attachment Removed', message: `${attachment.originalName} deleted.` });
+    } catch (err) {
+      console.error('Failed to delete attachment', err);
+      addNotification({ type: 'error', title: 'Delete Failed', message: 'Could not remove attachment.' });
     }
   };
 
@@ -78,8 +119,6 @@ export function HoldDetail() {
       downloadFile(ics, `hold-${hold.id}.ics`, 'text/calendar');
     }
   };
-
-  const hold = getHold(id!);
 
   if (!hold) {
     return (
@@ -98,10 +137,32 @@ export function HoldDetail() {
   const categoryInfo = CATEGORY_INFO[hold.category];
 
   const handleDelete = async () => {
-    if (confirm('Are you sure you want to delete this hold?')) {
-      await deleteHold(hold.id);
-      navigate('/');
-    }
+    await deleteHold(hold.id);
+    addNotification({ type: 'info', title: 'Hold Deleted', message: `"${hold.title}" was removed.` });
+    navigate('/');
+  };
+
+  const startEditing = () => {
+    setEditForm({
+      title: hold.title,
+      counterparty: hold.counterparty,
+      expectedResolutionDays: hold.expectedResolutionDays,
+      notes: hold.notes || '',
+    });
+    setIsEditing(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editForm.title.trim() || !editForm.counterparty.trim()) return;
+    await updateHold(hold.id, {
+      title: editForm.title.trim(),
+      counterparty: editForm.counterparty.trim(),
+      expectedResolutionDays: Math.max(1, editForm.expectedResolutionDays),
+      notes: editForm.notes,
+    });
+    setIsEditing(false);
+    addNotification({ type: 'success', title: 'Hold Updated', message: 'Changes encrypted and saved.' });
   };
 
   const handleExportPDF = () => {
@@ -157,6 +218,13 @@ export function HoldDetail() {
         <div className="hold-detail__actions">
           <button
             className="hold-detail__action"
+            onClick={startEditing}
+          >
+            <Edit3 size={18} />
+            Edit
+          </button>
+          <button
+            className="hold-detail__action"
             onClick={handleExportPDF}
           >
             <FileText size={18} />
@@ -182,12 +250,30 @@ export function HoldDetail() {
               </button>
             </>
           )}
-          <button
-            className="hold-detail__action hold-detail__action--delete"
-            onClick={handleDelete}
-          >
-            <Trash2 size={18} />
-          </button>
+          {confirmDelete ? (
+            <div style={{ display: 'flex', gap: '0.25rem' }}>
+              <button
+                className="hold-detail__action hold-detail__action--delete"
+                onClick={handleDelete}
+              >
+                Confirm Delete
+              </button>
+              <button
+                className="hold-detail__action"
+                onClick={() => setConfirmDelete(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              className="hold-detail__action hold-detail__action--delete"
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Delete hold"
+            >
+              <Trash2 size={18} />
+            </button>
+          )}
         </div>
       </header>
 
@@ -321,6 +407,49 @@ export function HoldDetail() {
             Waiting on: <strong>{hold.counterparty}</strong>
           </p>
 
+          {isEditing && (
+            <form className="panel-reveal" onSubmit={handleSaveEdit} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '1rem', marginBottom: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <input
+                type="text"
+                aria-label="Edit title"
+                value={editForm.title}
+                onChange={(e) => setEditForm(f => ({ ...f, title: e.target.value }))}
+                required
+                style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  aria-label="Edit counterparty"
+                  value={editForm.counterparty}
+                  onChange={(e) => setEditForm(f => ({ ...f, counterparty: e.target.value }))}
+                  required
+                  style={{ flex: 1, minWidth: '180px', padding: '0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                />
+                <input
+                  type="number"
+                  aria-label="Edit expected days"
+                  min={1}
+                  value={editForm.expectedResolutionDays}
+                  onChange={(e) => setEditForm(f => ({ ...f, expectedResolutionDays: Number(e.target.value) }))}
+                  required
+                  style={{ width: '120px', padding: '0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                />
+              </div>
+              <textarea
+                aria-label="Edit notes"
+                rows={3}
+                value={editForm.notes}
+                onChange={(e) => setEditForm(f => ({ ...f, notes: e.target.value }))}
+                style={{ padding: '0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+              />
+              <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                <button type="button" className="hold-detail__action" onClick={() => setIsEditing(false)}>Cancel</button>
+                <button type="submit" className="hold-detail__action hold-detail__action--resolve">Save Changes</button>
+              </div>
+            </form>
+          )}
+
           <div className="hold-detail__timeline-section">
             <h3>Timeline</h3>
             <Timeline hold={hold} />
@@ -345,28 +474,38 @@ export function HoldDetail() {
                 {hold.attachments && hold.attachments.length > 0 ? (
                   <div className="hold-detail__attachment-list" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
                     {hold.attachments.map(att => (
-                      <button
-                        key={att.id}
-                        onClick={() => handleDownload(att)}
-                        disabled={downloadingId === att.id}
-                        className="hold-detail__attachment-btn"
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.5rem',
-                          background: '#f3f4f6',
-                          border: '1px solid #e5e7eb',
-                          padding: '0.25rem 0.5rem',
-                          borderRadius: '4px',
-                          fontSize: '0.875rem',
-                          cursor: 'pointer',
-                          color: '#374151'
-                        }}
-                      >
-                        <Paperclip size={14} />
-                        <span style={{ textDecoration: 'underline' }}>{att.originalName}</span>
-                        {downloadingId === att.id && <span style={{ fontSize: '0.75rem', color: '#6b7280' }}>(Decrypting...)</span>}
-                      </button>
+                      <div key={att.id} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        <button
+                          onClick={() => handleDownload(att)}
+                          disabled={downloadingId === att.id}
+                          className="hold-detail__attachment-btn"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.5rem',
+                            background: '#f3f4f6',
+                            border: '1px solid #e5e7eb',
+                            padding: '0.25rem 0.5rem',
+                            borderRadius: '4px',
+                            fontSize: '0.875rem',
+                            cursor: 'pointer',
+                            color: '#374151'
+                          }}
+                        >
+                          <Paperclip size={14} />
+                          <span style={{ textDecoration: 'underline' }}>{att.originalName}</span>
+                          {downloadingId === att.id && <span style={{ fontSize: '0.75rem', color: '#6b7280' }}>(Decrypting...)</span>}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAttachment(att)}
+                          title="Remove attachment"
+                          aria-label={`Remove ${att.originalName}`}
+                          style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer', padding: '0.25rem' }}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 ) : (
@@ -469,6 +608,11 @@ export function HoldDetail() {
                     <div style={{ fontSize: '1.125rem', fontWeight: 600, color: '#1e293b' }}>
                       ~{benchmark.averageDays} Days
                     </div>
+                    {communityBenchmark && (
+                      <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.125rem' }}>
+                        Community Avg ({communityBenchmark.sampleSize}): ~{communityBenchmark.averageDays} Days
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -516,7 +660,17 @@ export function HoldDetail() {
                     <span style={{ fontSize: '0.75rem', color: '#ed8936', fontWeight: 600, textTransform: 'uppercase' }}>Recommended Next Steps</span>
                     <ul style={{ marginTop: '0.5rem', paddingLeft: '1.25rem', fontSize: '0.875rem', color: '#334155' }}>
                       {escalationSteps.map((step, i) => (
-                        <li key={i} style={{ marginBottom: '0.25rem' }}>{step}</li>
+                        <li key={i} style={{ marginBottom: '0.4rem' }}>
+                          {step.link ? (
+                            <a href={step.link} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', fontWeight: 500 }}>
+                              {step.label}
+                            </a>
+                          ) : (
+                            <strong>{step.label}</strong>
+                          )}
+                          {' — '}
+                          {step.description}
+                        </li>
                       ))}
                     </ul>
                   </div>

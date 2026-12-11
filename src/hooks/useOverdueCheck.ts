@@ -1,28 +1,26 @@
 import { useEffect, useRef } from 'react';
 import { useHolds } from './useHolds';
+import { useAuth } from './useAuth';
 import { useNotifications } from './useNotifications';
 import { shouldBeOverdue } from '@/lib/utils';
 import { differenceInDays } from 'date-fns';
 
 export function useOverdueCheck() {
-  const { holds, loading } = useHolds();
+  const { holds, loading, updateStatus } = useHolds();
+  const { isLocked, encryptionKey } = useAuth();
   const { addNotification } = useNotifications();
 
   // Track notified holds in a ref to avoid spamming within the same session
-  // In a real production app, this might be persisted to localStorage with a timestamp
   const notifiedHoldsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (loading || holds.length === 0) return;
-
-    // Check periodically? For now, we check whenever 'holds' updates.
-    // Since 'holds' updates from Firestore snapshot, this effectively checks on load and strict updates.
+    if (loading || isLocked || !encryptionKey || holds.length === 0) return;
 
     holds.forEach(hold => {
-      // Logic: If it is overdue AND we haven't notified about it this session
+      if (hold._isTampered) return;
       if (shouldBeOverdue(hold) && !notifiedHoldsRef.current.has(hold.id)) {
+        notifiedHoldsRef.current.add(hold.id);
 
-        // Calculate days overdue for the message
         const daysOverdue = differenceInDays(new Date(), new Date(hold.startDate)) - hold.expectedResolutionDays;
 
         addNotification({
@@ -32,9 +30,12 @@ export function useOverdueCheck() {
           duration: 8000
         });
 
-        notifiedHoldsRef.current.add(hold.id);
+        if (hold.status === 'pending') {
+          updateStatus(hold.id, 'overdue').catch((err) => {
+            console.error('Failed to auto-transition hold to overdue:', err);
+          });
+        }
       }
     });
-
-  }, [holds, loading, addNotification]);
+  }, [holds, loading, isLocked, encryptionKey, addNotification, updateStatus]);
 }

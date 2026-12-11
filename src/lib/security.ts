@@ -116,6 +116,167 @@ export async function deriveSigningKey(password: string, uid: string): Promise<C
 }
 
 /**
+ * Generate a random 128-bit salt (Base64) for per-user key wrapping.
+ */
+export function generateSalt(): string {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return ab2base64(salt.buffer);
+}
+
+/**
+ * Derive an AES-GCM key-wrapping key (KEK) from a password and random salt.
+ */
+export async function deriveWrappingKey(password: string, saltBase64: string): Promise<CryptoKey> {
+  const salt = base642ab(saltBase64);
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    str2ab(password) as any,
+    { name: "PBKDF2" },
+    false,
+    ["deriveKey"]
+  );
+
+  return crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: salt as any,
+      iterations: PBKDF2_ITERATIONS,
+      hash: "SHA-256",
+    },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function importRawMasterKeys(
+  rawEnc: Uint8Array,
+  rawSign: Uint8Array
+): Promise<{ encryptionKey: CryptoKey; signingKey: CryptoKey }> {
+  const encryptionKey = await crypto.subtle.importKey(
+    "raw",
+    rawEnc as any,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+  const signingKey = await crypto.subtle.importKey(
+    "raw",
+    rawSign as any,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign", "verify"]
+  );
+  return { encryptionKey, signingKey };
+}
+
+/**
+ * Generate random 256-bit master keys and wrap them with the password-derived KEK.
+ */
+export async function createWrappedMasterKeys(wrappingKey: CryptoKey): Promise<{
+  wrappedKeys: EncryptedData;
+  encryptionKey: CryptoKey;
+  signingKey: CryptoKey;
+}> {
+  const rawEnc = crypto.getRandomValues(new Uint8Array(32));
+  const rawSign = crypto.getRandomValues(new Uint8Array(32));
+  const payload = JSON.stringify({
+    enc: ab2base64(rawEnc.buffer),
+    sign: ab2base64(rawSign.buffer),
+  });
+  const wrappedKeys = await encryptValue(payload, wrappingKey);
+  const { encryptionKey, signingKey } = await importRawMasterKeys(rawEnc, rawSign);
+  return { wrappedKeys, encryptionKey, signingKey };
+}
+
+/**
+ * Unwrap and import master keys using the password-derived KEK.
+ * Throws if the password is incorrect (AES-GCM authentication fails).
+ */
+export async function unwrapMasterKeys(
+  wrappedKeys: EncryptedData,
+  wrappingKey: CryptoKey
+): Promise<{ encryptionKey: CryptoKey; signingKey: CryptoKey }> {
+  const decrypted = await decryptValue(wrappedKeys, wrappingKey);
+  const parsed = JSON.parse(decrypted) as { enc: string; sign: string };
+  if (!parsed?.enc || !parsed?.sign) {
+    throw new Error("Invalid wrapped key payload");
+  }
+  return importRawMasterKeys(base642ab(parsed.enc), base642ab(parsed.sign));
+}
+
+/**
+ * Re-wrap existing master keys with a new KEK without exposing raw keys in app state.
+ */
+export async function rewrapMasterKeys(
+  wrappedKeys: EncryptedData,
+  oldWrappingKey: CryptoKey,
+  newWrappingKey: CryptoKey
+): Promise<EncryptedData> {
+  const decrypted = await decryptValue(wrappedKeys, oldWrappingKey);
+  const parsed = JSON.parse(decrypted) as { enc?: string; sign?: string };
+  if (!parsed?.enc || !parsed?.sign) {
+    throw new Error("Invalid wrapped key payload");
+  }
+  return encryptValue(decrypted, newWrappingKey);
+}
+
+export interface EncryptedVaultBackup {
+  format: 'hold-encrypted-backup';
+  version: 1;
+  salt: string;
+  payload: EncryptedData;
+}
+
+/**
+ * Encrypt an exported vault array with a user-supplied backup passphrase.
+ */
+export async function encryptVaultBackup(records: unknown[], passphrase: string): Promise<string> {
+  if (!passphrase) {
+    throw new Error("Backup passphrase is required");
+  }
+  const salt = generateSalt();
+  const key = await deriveWrappingKey(passphrase, salt);
+  const payload = await encryptValue(JSON.stringify(records), key);
+  const backup: EncryptedVaultBackup = {
+    format: 'hold-encrypted-backup',
+    version: 1,
+    salt,
+    payload,
+  };
+  return JSON.stringify(backup, null, 2);
+}
+
+/**
+ * Parse a plaintext or passphrase-encrypted vault backup.
+ */
+export async function decryptVaultBackup(rawJson: string, passphrase?: string): Promise<unknown[]> {
+  const parsed = JSON.parse(rawJson) as unknown;
+  if (Array.isArray(parsed)) {
+    return parsed;
+  }
+  if (
+    parsed &&
+    typeof parsed === 'object' &&
+    (parsed as EncryptedVaultBackup).format === 'hold-encrypted-backup'
+  ) {
+    if (!passphrase) {
+      throw new Error("Passphrase required to decrypt this backup");
+    }
+    const backup = parsed as EncryptedVaultBackup;
+    const key = await deriveWrappingKey(passphrase, backup.salt);
+    const plaintext = await decryptValue(backup.payload, key);
+    const records = JSON.parse(plaintext) as unknown;
+    if (!Array.isArray(records)) {
+      throw new Error("Decrypted backup does not contain a hold array");
+    }
+    return records;
+  }
+  throw new Error("Unrecognized backup file format");
+}
+
+/**
  * Encrypt a string value
  */
 export async function encryptValue(text: string, key: CryptoKey): Promise<EncryptedData> {
@@ -177,11 +338,41 @@ export async function decryptBuffer(data: EncryptedData, key: CryptoKey): Promis
 }
 
 /**
+ * Recursively sort object keys for deterministic JSON canonicalization.
+ * Avoids JSON.stringify's array-replacer pitfall, which drops nested keys.
+ */
+export function canonicalizeRecord(value: unknown): string {
+  const sortDeep = (val: unknown): unknown => {
+    if (val === null || typeof val !== 'object') {
+      return val;
+    }
+    if (Array.isArray(val)) {
+      return val.map(sortDeep);
+    }
+    if (val instanceof Date) {
+      return val.toISOString();
+    }
+    const obj = val as Record<string, unknown>;
+    if (typeof obj.toJSON === 'function') {
+      return sortDeep((obj.toJSON as () => unknown)());
+    }
+    const sorted: Record<string, unknown> = {};
+    for (const k of Object.keys(obj).sort()) {
+      if (obj[k] !== undefined) {
+        sorted[k] = sortDeep(obj[k]);
+      }
+    }
+    return sorted;
+  };
+
+  return JSON.stringify(sortDeep(value));
+}
+
+/**
  * Sign a record (data object)
  */
-export async function signRecord(data: any, key: CryptoKey): Promise<string> {
-  // Ordered JSON stringify to ensure consistency
-  const canonicalString = JSON.stringify(data, Object.keys(data).sort());
+export async function signRecord(data: unknown, key: CryptoKey): Promise<string> {
+  const canonicalString = canonicalizeRecord(data);
   const encoded = str2ab(canonicalString);
 
   const signature = await crypto.subtle.sign(
@@ -196,8 +387,8 @@ export async function signRecord(data: any, key: CryptoKey): Promise<string> {
 /**
  * Verify a record's signature
  */
-export async function verifyRecord(data: any, signature: string, key: CryptoKey): Promise<boolean> {
-  const canonicalString = JSON.stringify(data, Object.keys(data).sort());
+export async function verifyRecord(data: unknown, signature: string, key: CryptoKey): Promise<boolean> {
+  const canonicalString = canonicalizeRecord(data);
   const encoded = str2ab(canonicalString);
   const signatureBytes = base642ab(signature);
 

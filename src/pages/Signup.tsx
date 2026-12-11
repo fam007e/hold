@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import './Auth.css';
 
 import { checkPwnedPassword } from '@/lib/pwned';
+import { validateEmail, validateDisplayName } from '@/lib/validation';
 
 export function Signup() {
   const { user, signup, error, clearError, loading } = useAuth();
@@ -47,6 +48,18 @@ export function Signup() {
     setLocalError('');
     clearError();
 
+    const nameCheck = validateDisplayName(displayName);
+    if (!nameCheck.valid) {
+      setLocalError(nameCheck.error || 'Invalid name');
+      return;
+    }
+
+    const emailCheck = validateEmail(email, { requireTrustedProvider: true });
+    if (!emailCheck.valid) {
+      setLocalError(emailCheck.error || 'Invalid email address');
+      return;
+    }
+
     if (password !== confirmPassword) {
       setLocalError('Passwords do not match');
       return;
@@ -66,7 +79,7 @@ export function Signup() {
     setIsSubmitting(true);
 
     try {
-      await signup(email, password, displayName);
+      await signup(emailCheck.value, password, nameCheck.value);
     } catch {
       // Error is handled in context
     } finally {

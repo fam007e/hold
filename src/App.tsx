@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
-import { Plus, LayoutDashboard, LogOut } from 'lucide-react';
+import { Plus, LayoutDashboard, LogOut, Lock } from 'lucide-react';
 import { AuthProvider } from '@/lib/AuthProvider';
 import { useAuth } from '@/hooks/useAuth';
 import { HoldsProvider } from '@/lib/HoldsProvider';
@@ -29,7 +29,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function Navigation() {
   const location = useLocation();
-  const { user, logout } = useAuth();
+  const { user, isLocked, lockVault, logout } = useAuth();
 
   if (!user) return null;
 
@@ -65,6 +65,12 @@ function Navigation() {
             <span>New Hold</span>
           </Link>
 
+          {!isLocked && (
+            <button onClick={lockVault} className="nav__logout" title="Lock vault" aria-label="Lock vault">
+              <Lock size={18} />
+            </button>
+          )}
+
           <button onClick={handleLogout} className="nav__logout" title="Sign out">
             <LogOut size={18} />
           </button>
@@ -78,12 +84,14 @@ function Navigation() {
 function AppRoutes() {
   // Activate background overdue check
   useOverdueCheck();
+  const location = useLocation();
 
   return (
     <div className="app-layout">
       <Navigation />
       <main className="app-content">
-        <Routes>
+        <div key={location.pathname} className="page-transition">
+          <Routes>
           {/* Public routes */}
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
@@ -104,7 +112,8 @@ function AppRoutes() {
               <NewHold />
             </ProtectedRoute>
           } />
-        </Routes>
+          </Routes>
+        </div>
       </main>
     </div>
   );

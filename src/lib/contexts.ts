@@ -13,6 +13,9 @@ export interface AuthContextType {
   signup: (email: string, password: string, displayName: string) => Promise<void>;
   logout: () => Promise<void>;
   unlock: (password: string) => Promise<void>;
+  lockVault: () => void;
+  resendVerificationEmail: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   clearError: () => void;
 }
 
@@ -29,6 +32,8 @@ export interface HoldsContextType {
   resolveHold: (id: string, outcome: string, notes?: string) => Promise<void>;
   getHold: (id: string) => Hold | undefined;
   contributeToBenchmark: (hold: Hold) => Promise<void>;
+  fetchCommunityBenchmark: (category: Hold['category']) => Promise<{ averageDays: number; sampleSize: number } | null>;
+  importHolds: (records: unknown[]) => Promise<{ imported: number; skipped: number }>;
 }
 
 export const HoldsContext = createContext<HoldsContextType | undefined>(undefined);

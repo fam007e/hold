@@ -9,6 +9,7 @@ import {
   ChevronRight,
   AlertTriangle,
   ShieldAlert,
+  Repeat,
 } from 'lucide-react';
 import type { Hold, HoldCategory } from '@/lib/types';
 import { CATEGORY_INFO } from '@/lib/types';
@@ -60,6 +61,16 @@ export function HoldCard({ hold }: HoldCardProps) {
             <div className="hold-card__risk" title={`High Risk Score: ${riskScore}`}>
               <AlertTriangle size={14} />
               <span>Risk</span>
+            </div>
+          )}
+          {hold.isRecurring && !isTampered && (
+            <div
+              className="hold-card__recurring"
+              title={`Recurring (${hold.recurrenceInterval || 'monthly'})`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', fontSize: '0.75rem', color: '#6366f1' }}
+            >
+              <Repeat size={13} />
+              <span>{hold.recurrenceInterval || 'recurring'}</span>
             </div>
           )}
           <StatusBadge status={hold.status} size="sm" />

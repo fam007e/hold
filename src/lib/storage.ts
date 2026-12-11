@@ -1,6 +1,7 @@
-import { ref, uploadBytes, getBytes } from 'firebase/storage';
+import { ref, uploadBytes, getBytes, deleteObject } from 'firebase/storage';
 import { storage } from './firebase';
 import { encryptBuffer, decryptBuffer } from './security';
+import { validateAttachmentFile } from './validation';
 import { Attachment } from './types';
 import { User } from 'firebase/auth';
 
@@ -13,6 +14,11 @@ export async function uploadAttachment(
   user: User,
   key: CryptoKey
 ): Promise<Attachment> {
+  const check = validateAttachmentFile(file);
+  if (!check.valid) {
+    throw new Error(check.error || 'Invalid attachment');
+  }
+
   // 1. Read file as ArrayBuffer
   const buffer = await file.arrayBuffer();
 
@@ -47,8 +53,8 @@ export async function uploadAttachment(
   // 4. Return Metadata
   return {
     id: fileId,
-    originalName: file.name, // Keep original name? Or generic? Keeping for now.
-    name: file.name,
+    originalName: check.sanitizedName,
+    name: check.sanitizedName,
     type: file.type,
     size: encryptedBlob.size,
     storagePath,
@@ -91,4 +97,13 @@ export async function downloadAttachment(
   // 3. Create Blob URL
   const blob = new Blob([decryptedBuffer], { type: attachment.type });
   return URL.createObjectURL(blob);
+}
+
+/**
+ * Deletes an encrypted attachment from Firebase Storage
+ */
+export async function deleteAttachment(storagePath: string): Promise<void> {
+  if (!storagePath) return;
+  const storageRef = ref(storage, storagePath);
+  await deleteObject(storageRef);
 }

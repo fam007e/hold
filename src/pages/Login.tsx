@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { validateEmail } from '@/lib/validation';
 import './Auth.css';
 
 export function Login() {
@@ -10,6 +11,7 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [localError, setLocalError] = useState('');
 
   if (loading) {
     return (
@@ -25,17 +27,27 @@ export function Login() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
+    setLocalError('');
     clearError();
 
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      setLocalError(emailCheck.error || 'Invalid email address');
+      return;
+    }
+
+    setIsSubmitting(true);
+
     try {
-      await login(email, password);
+      await login(emailCheck.value, password);
     } catch {
       // Error is handled in context
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const displayError = localError || error;
 
   return (
     <div className="auth">
@@ -47,9 +59,9 @@ export function Login() {
         </div>
 
         <form onSubmit={handleSubmit} className="auth__form">
-          {error && (
+          {displayError && (
             <div className="auth__error">
-              {error}
+              {displayError}
             </div>
           )}
 

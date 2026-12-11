@@ -1,5 +1,5 @@
 import { differenceInDays, addDays, format, isAfter, startOfDay } from 'date-fns';
-import type { Hold, HoldStatus, FollowUpTone, IndustryBenchmark } from './types';
+import type { Hold, HoldStatus, FollowUpTone, IndustryBenchmark, EscalationPath } from './types';
 
 // --- Static Data for Leverage Engine (Zero Knowledge) ---
 // stored locally to avoid server queries
@@ -43,44 +43,104 @@ const BENCHMARKS: Record<string, IndustryBenchmark> = {
   }
 };
 
-const ESCALATION_PATHS: Record<string, string[]> = {
+const ESCALATION_PATHS: Record<string, EscalationPath[]> = {
   finance: [
-    'File a complaint with the Consumer Financial Protection Bureau (CFPB)',
-    'Contact your State Attorney General',
-    'Submit a dispute with the credit reporting agencies'
+    {
+      label: 'Consumer Financial Protection Bureau (CFPB)',
+      description: 'File a formal complaint against banks, lenders, or credit bureaus.',
+      link: 'https://www.consumerfinance.gov/complaint/',
+    },
+    {
+      label: 'State Attorney General',
+      description: 'Report unresolved consumer protection or billing disputes.',
+    },
+    {
+      label: 'Credit Reporting Dispute',
+      description: 'Submit a dispute directly with Equifax, Experian, or TransUnion.',
+    },
   ],
   healthcare: [
-    'File an appeal with the insurance company',
-    'Contact your State Insurance Commissioner',
-    'File a complaint with HHS (for HIPAA violations)'
+    {
+      label: 'Internal Insurance Appeal',
+      description: 'File a formal written appeal with your insurer claims department.',
+    },
+    {
+      label: 'State Insurance Commissioner',
+      description: 'Escalate denied or delayed claims to your state regulator.',
+    },
+    {
+      label: 'HHS Office for Civil Rights (HIPAA)',
+      description: 'File a complaint for medical record access delays or privacy violations.',
+      link: 'https://www.hhs.gov/hipaa/filing-a-complaint/index.html',
+    },
   ],
   government: [
-    'Contact the Agency\'s FOIA Public Liaison',
-    'Reach out to your Congressional Representative for casework help',
-    'File an appeal with the agency head'
+    {
+      label: 'Agency FOIA Public Liaison',
+      description: 'Request status escalation through the agency liaison office.',
+    },
+    {
+      label: 'Congressional Casework',
+      description: 'Contact your representative’s constituent services for agency delays.',
+      link: 'https://www.house.gov/representatives/find-your-representative',
+    },
+    {
+      label: 'Administrative Appeal',
+      description: 'File a formal appeal with the agency head or ombudsman.',
+    },
   ],
   work: [
-    'Escalate to the Department Manager',
-    'Contact HR (People Ops) or Ethics Hotline',
-    'Consult local labor board (if statutory violation)'
+    {
+      label: 'Department Manager Escalation',
+      description: 'Escalate blocking HR/IT requests to your direct or department manager.',
+    },
+    {
+      label: 'People Ops / Ethics Hotline',
+      description: 'Log a formal ticket with HR or internal compliance.',
+    },
+    {
+      label: 'Local Labor Board',
+      description: 'Consult your state or federal labor department for statutory issues.',
+      link: 'https://www.dol.gov/agencies/whd/contact/complaints',
+    },
   ],
   education: [
-    'Contact the Department Chair or Dean',
-    'File a formal grievance with the Student Affairs office',
-    'Contact the U.S. Department of Education (Family Policy Compliance Office)'
+    {
+      label: 'Department Chair or Dean',
+      description: 'Escalate academic or administrative delays to leadership.',
+    },
+    {
+      label: 'Student Affairs Grievance',
+      description: 'File a formal institutional grievance.',
+    },
+    {
+      label: 'U.S. Dept. of Education (FERPA)',
+      description: 'Contact the Student Privacy Policy Office for record access delays.',
+      link: 'https://studentprivacy.ed.gov/file-a-complaint',
+    },
   ],
   personal: [
-    'Request to speak with a supervisor',
-    'Post a public review (Social Media/BBB)',
-    'Consider small claims court'
-  ]
+    {
+      label: 'Supervisor Request',
+      description: 'Ask to speak with a manager or customer advocacy team.',
+    },
+    {
+      label: 'Better Business Bureau (BBB)',
+      description: 'Submit a public dispute record for consumer-facing businesses.',
+      link: 'https://www.bbb.org/file-a-complaint',
+    },
+    {
+      label: 'Small Claims Court',
+      description: 'Consider formal demand letter or small claims filing for monetary disputes.',
+    },
+  ],
 };
 
 export function getBenchmark(category: string): IndustryBenchmark {
   return BENCHMARKS[category] || BENCHMARKS.personal;
 }
 
-export function getEscalationSteps(category: string): string[] {
+export function getEscalationSteps(category: string): EscalationPath[] {
   return ESCALATION_PATHS[category] || ESCALATION_PATHS.personal;
 }
 // --- End Static Data ---

@@ -3,6 +3,8 @@ import {
   collection,
   query,
   where,
+  getDocs,
+  limit,
   onSnapshot,
   addDoc,
   updateDoc,
@@ -11,9 +13,11 @@ import {
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
+import { addMonths, addYears } from 'date-fns';
 import { db } from './firebase';
 import { useAuth } from '../hooks/useAuth';
-import type { Hold, NewHold, HoldStatus } from './types';
+import { deleteAttachment } from './storage';
+import { CATEGORY_INFO, STATUS_INFO, type Hold, type NewHold, type HoldStatus, type HoldCategory } from './types';
 import { encryptValue, decryptValue, signRecord, verifyRecord, type EncryptedData } from './security';
 import { HoldsContext } from './contexts';
 
@@ -74,6 +78,7 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
     let notes = data.notes || '';
     let resolution = data.resolution;
     let followUps = data.followUps || [];
+    let attachments = data.attachments || [];
 
     // Default values for metadata if encrypted and locked/tampered
     let category = data.category;
@@ -159,7 +164,7 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
             type
           };
         }));
-        data.attachments = decryptedAttachments;
+        attachments = decryptedAttachments;
       }
     } else if (!encryptionKey || isTampered) {
       // Locked or Tampered view
@@ -184,7 +189,7 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
       expectedResolutionDays,
       status,
       notes,
-      attachments: data.attachments || [],
+      attachments,
       followUps,
       resolution: resolution ? {
         ...resolution,
@@ -301,7 +306,7 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
       id: docRef.id,
       userId: user.uid,
       status: 'pending' as HoldStatus,
-      attachments: [],
+      attachments: newHold.attachments || [],
       followUps: [],
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -384,9 +389,17 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
   }, [user, encryptionKey, signingKey, holds]);
 
   const deleteHold = useCallback(async (id: string) => {
+    const hold = holds.find(h => h.id === id);
+    if (hold?.attachments?.length) {
+      await Promise.allSettled(
+        hold.attachments
+          .filter(att => Boolean(att.storagePath))
+          .map(att => deleteAttachment(att.storagePath))
+      );
+    }
     const docRef = doc(db, 'holds', id);
     await deleteDoc(docRef);
-  }, []);
+  }, [holds]);
 
   const updateStatus = useCallback(async (id: string, status: HoldStatus) => {
     await updateHold(id, { status });
@@ -396,8 +409,9 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
     const hold = holds.find(h => h.id === id);
     if (!hold) return;
 
-    const timeWaitedDays = Math.ceil(
-      (Date.now() - new Date(hold.startDate).getTime()) / (1000 * 60 * 60 * 24)
+    const timeWaitedDays = Math.max(
+      0,
+      Math.ceil((Date.now() - new Date(hold.startDate).getTime()) / (1000 * 60 * 60 * 24))
     );
 
     await updateHold(id, {
@@ -409,7 +423,30 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
         notes: notes ?? '',
       },
     });
-  }, [holds, updateHold]);
+
+    if (hold.isRecurring && hold.recurrenceInterval) {
+      const baseStart = new Date(hold.startDate);
+      const nextStart =
+        hold.recurrenceInterval === 'yearly'
+          ? addYears(baseStart, 1)
+          : hold.recurrenceInterval === 'quarterly'
+            ? addMonths(baseStart, 3)
+            : addMonths(baseStart, 1);
+
+      await addHold({
+        title: hold.title,
+        category: hold.category,
+        counterparty: hold.counterparty,
+        startDate: nextStart,
+        expectedResolutionDays: hold.expectedResolutionDays,
+        status: 'pending',
+        notes: hold.notes,
+        attachments: [],
+        isRecurring: true,
+        recurrenceInterval: hold.recurrenceInterval,
+      });
+    }
+  }, [holds, updateHold, addHold]);
 
   const getHold = useCallback((id: string) => {
     return holds.find(h => h.id === id);
@@ -417,13 +454,151 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
 
   const contributeToBenchmark = useCallback(async (hold: Hold) => {
     if (!hold.resolution) return;
-    const daysWaited = Math.ceil((hold.resolution.date.getTime() - hold.startDate.getTime()) / (1000 * 60 * 60 * 24));
+    const daysWaited =
+      hold.resolution.timeWaitedDays ??
+      Math.max(0, Math.ceil((hold.resolution.date.getTime() - hold.startDate.getTime()) / (1000 * 60 * 60 * 24)));
     await addDoc(collection(db, 'public_benchmarks'), {
       category: hold.category,
       daysWaited,
       contributedAt: serverTimestamp(),
     });
   }, []);
+
+  const fetchCommunityBenchmark = useCallback(async (category: HoldCategory) => {
+    const q = query(
+      collection(db, 'public_benchmarks'),
+      where('category', '==', category),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    let total = 0;
+    let count = 0;
+    snap.forEach((d) => {
+      const days = d.data().daysWaited;
+      if (typeof days === 'number' && days >= 0) {
+        total += days;
+        count++;
+      }
+    });
+    if (count === 0) return null;
+    return {
+      averageDays: Math.round(total / count),
+      sampleSize: count,
+    };
+  }, []);
+
+  const importHolds = useCallback(async (records: unknown[]): Promise<{ imported: number; skipped: number }> => {
+    if (!user) throw new Error('Must be logged in');
+    if (isLocked || !encryptionKey || !signingKey) {
+      throw new Error('Vault is locked. Unlock your vault before importing.');
+    }
+
+    let imported = 0;
+    let skipped = 0;
+
+    for (const raw of records) {
+      if (!raw || typeof raw !== 'object') {
+        skipped++;
+        continue;
+      }
+      const item = raw as Record<string, unknown>;
+      if (
+        typeof item.title !== 'string' || !item.title.trim() ||
+        typeof item.counterparty !== 'string' || !item.counterparty.trim() ||
+        item._isTampered === true
+      ) {
+        skipped++;
+        continue;
+      }
+
+      const category: HoldCategory =
+        typeof item.category === 'string' && item.category in CATEGORY_INFO
+          ? (item.category as HoldCategory)
+          : 'personal';
+      const status: HoldStatus =
+        typeof item.status === 'string' && item.status in STATUS_INFO
+          ? (item.status as HoldStatus)
+          : 'pending';
+      const parsedStart = item.startDate ? new Date(item.startDate as string | number) : new Date();
+      const startDate = isNaN(parsedStart.getTime()) ? new Date() : parsedStart;
+      const expectedDays =
+        typeof item.expectedResolutionDays === 'number' && item.expectedResolutionDays > 0
+          ? item.expectedResolutionDays
+          : CATEGORY_INFO[category].defaultResolutionDays;
+      const parsedCreated = item.createdAt ? new Date(item.createdAt as string | number) : new Date();
+      const createdAt = isNaN(parsedCreated.getTime()) ? new Date() : parsedCreated;
+
+      const notes = typeof item.notes === 'string' ? item.notes : '';
+
+      const encryptedTitle = await encryptValue(item.title.trim(), encryptionKey);
+      const encryptedCounterparty = await encryptValue(item.counterparty.trim(), encryptionKey);
+      const encryptedNotes = notes ? await encryptValue(notes, encryptionKey) : null;
+      const encryptedCategory = await encryptValue(category, encryptionKey);
+      const encryptedStatus = await encryptValue(status, encryptionKey);
+      const encryptedStartDate = await encryptValue(startDate.toISOString(), encryptionKey);
+      const encryptedExpectedDays = await encryptValue(String(expectedDays), encryptionKey);
+      const encryptedCreatedAt = await encryptValue(createdAt.toISOString(), encryptionKey);
+
+      const rawFollowUps = Array.isArray(item.followUps) ? item.followUps : [];
+      const encryptedFollowUps = await Promise.all(
+        rawFollowUps
+          .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as Record<string, unknown>).message === 'string')
+          .map(async (f) => ({
+            id: typeof f.id === 'string' ? f.id : crypto.randomUUID(),
+            date: f.date ? new Date(f.date as string | number).toISOString() : new Date().toISOString(),
+            tone: f.tone === 'firm' || f.tone === 'escalation' ? f.tone : 'polite',
+            message: await encryptValue(f.message as string, encryptionKey),
+          }))
+      );
+
+      let encryptedResolution = null;
+      if (item.resolution && typeof item.resolution === 'object') {
+        const res = item.resolution as Record<string, unknown>;
+        const resDate = res.date ? new Date(res.date as string | number) : new Date();
+        encryptedResolution = {
+          date: Timestamp.fromMillis(isNaN(resDate.getTime()) ? Date.now() : resDate.getTime()),
+          outcome: typeof res.outcome === 'string' ? res.outcome : 'Resolved',
+          notes: typeof res.notes === 'string' && res.notes ? await encryptValue(res.notes, encryptionKey) : null,
+          ...(typeof res.timeWaitedDays === 'number' ? { timeWaitedDays: res.timeWaitedDays } : {}),
+        };
+      }
+
+      const dataToSign = getHoldSigningData({
+        userId: user.uid,
+        category: encryptedCategory,
+        startDate: encryptedStartDate,
+        expectedResolutionDays: encryptedExpectedDays,
+        status: encryptedStatus,
+        attachments: [],
+        followUps: encryptedFollowUps,
+        resolution: encryptedResolution,
+        title: encryptedTitle,
+        counterparty: encryptedCounterparty,
+        notes: encryptedNotes,
+        createdAt: encryptedCreatedAt,
+        isRecurring: Boolean(item.isRecurring),
+        recurrenceInterval:
+          item.recurrenceInterval === 'monthly' ||
+          item.recurrenceInterval === 'quarterly' ||
+          item.recurrenceInterval === 'yearly'
+            ? item.recurrenceInterval
+            : null,
+      });
+
+      const signature = await signRecord(dataToSign, signingKey);
+
+      await addDoc(collection(db, 'holds'), {
+        ...dataToSign,
+        updatedAt: serverTimestamp(),
+        _signature: signature,
+        _encryptionVersion: 'v2-zk',
+      });
+      imported++;
+    }
+
+    return { imported, skipped };
+  }, [user, isLocked, encryptionKey, signingKey]);
 
   return (
     <HoldsContext.Provider
@@ -438,6 +613,8 @@ export function HoldsProvider({ children }: { children: React.ReactNode }) {
         resolveHold,
         getHold,
         contributeToBenchmark,
+        fetchCommunityBenchmark,
+        importHolds,
       }}
     >
       {children}

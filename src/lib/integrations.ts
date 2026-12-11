@@ -102,6 +102,67 @@ export function generateICal(hold: Hold): string {
 }
 
 /**
+ * Generate a single iCal (.ics) calendar containing multiple holds
+ */
+export function generateBatchICal(holds: Hold[]): string {
+  const now = format(new Date(), "yyyyMMdd'T'HHmmss'Z'");
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//HOLD App//NONSGML v1.0//EN',
+  ];
+
+  for (const hold of holds) {
+    const start = format(new Date(hold.startDate), "yyyyMMdd'T'HHmmss'Z'");
+    const endDate = new Date(hold.startDate);
+    endDate.setDate(endDate.getDate() + hold.expectedResolutionDays);
+    const end = format(endDate, "yyyyMMdd'T'HHmmss'Z'");
+
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${hold.id}@hold.app`,
+      `DTSTAMP:${now}`,
+      `DTSTART:${start}`,
+      `DTEND:${end}`,
+      `SUMMARY:HOLD: ${hold.title}`,
+      `DESCRIPTION:Waiting on ${hold.counterparty}. Expected resolution within ${hold.expectedResolutionDays} days.\\nNotes: ${hold.notes || 'None'}`,
+      'STATUS:CONFIRMED',
+      'END:VEVENT'
+    );
+  }
+
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}
+
+function escapeCsvCell(raw: string): string {
+  const str = String(raw ?? '');
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, CR)
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Generate CSV export of holds with formula-injection protection
+ */
+export function generateCSV(holds: Hold[]): string {
+  const headers = ['ID', 'Title', 'Counterparty', 'Category', 'Status', 'Start Date', 'Expected Days', 'Recurring', 'Notes'];
+  const rows = holds.map(h => [
+    h.id,
+    h.title,
+    h.counterparty,
+    h.category,
+    h.status,
+    format(new Date(h.startDate), 'yyyy-MM-dd'),
+    String(h.expectedResolutionDays),
+    h.isRecurring ? (h.recurrenceInterval || 'yes') : 'no',
+    h.notes || '',
+  ].map(escapeCsvCell).join(','));
+
+  return [headers.join(','), ...rows].join('\r\n');
+}
+
+/**
  * Trigger browser download of a file
  */
 export function downloadFile(content: string, filename: string, contentType: string) {

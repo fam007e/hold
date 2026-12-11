@@ -107,3 +107,52 @@ button {
   flex: 1;
   padding-top: var(--nav-height);
 }
+
+/* Page & in-page transitions */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes panelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.page-transition {
+  animation: pageEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.panel-reveal {
+  animation: panelReveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.dashboard__holds > .hold-card {
+  animation: pageEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.dashboard__holds > .hold-card:nth-child(2) { animation-delay: 30ms; }
+.dashboard__holds > .hold-card:nth-child(3) { animation-delay: 60ms; }
+.dashboard__holds > .hold-card:nth-child(4) { animation-delay: 90ms; }
+.dashboard__holds > .hold-card:nth-child(5) { animation-delay: 120ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition,
+  .panel-reveal,
+  .dashboard__holds > .hold-card {
+    animation: none !important;
+    transition: none !important;
+  }
+}
