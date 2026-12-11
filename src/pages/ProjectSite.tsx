@@ -1,4 +1,5 @@
 import { Shield, Lock, FileText, Repeat, BookOpen, ExternalLink } from 'lucide-react';
+import { BrandLogo } from '@/components';
 
 export function ProjectSite() {
   return (
@@ -8,9 +9,12 @@ export function ProjectSite() {
           <Lock size={14} />
           <span>Zero-Knowledge Pending Life Manager</span>
         </div>
-        <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, letterSpacing: '-0.02em', marginBottom: '1rem' }}>
-          HOLD
-        </h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', marginBottom: '1rem' }}>
+          <BrandLogo size={44} />
+          <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>
+            HOLD
+          </h1>
+        </div>
         <p style={{ fontSize: '1.125rem', color: 'var(--color-text-secondary)', maxWidth: '680px', marginBottom: '2rem' }}>
           A client-side encrypted tracking and escalation engine for pending life events: insurance claims, refunds, government permits, HR requests, and academic records.
         </p>

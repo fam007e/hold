@@ -1,3 +1,4 @@
+export { BrandLogo } from './BrandLogo';
 export { StatusBadge } from './StatusBadge';
 export { Timeline } from './Timeline';
 export { HoldCard } from './HoldCard';

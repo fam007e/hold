@@ -6,6 +6,7 @@ import './Auth.css';
 
 import { checkPwnedPassword } from '@/lib/pwned';
 import { validateEmail, validateDisplayName } from '@/lib/validation';
+import { BrandLogo } from '@/components';
 
 export function Signup() {
   const { user, signup, error, clearError, loading } = useAuth();
@@ -93,7 +94,7 @@ export function Signup() {
     <div className="auth">
       <div className="auth__card">
         <div className="auth__header">
-          <span className="auth__logo">⏳</span>
+          <BrandLogo size={40} className="auth__logo" />
           <h1>Create account</h1>
           <p>Start tracking what the world owes you</p>
         </div>

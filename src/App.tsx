@@ -8,6 +8,7 @@ import { NotificationProvider } from '@/lib/NotificationProvider';
 import { useOverdueCheck } from '@/hooks/useOverdueCheck';
 import { Dashboard, HoldDetail, NewHold, Login, Signup } from '@/pages';
 import { ProjectSite } from '@/pages/ProjectSite';
+import { BrandLogo } from '@/components';
 import './App.css';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -47,7 +48,7 @@ function Navigation() {
     <nav className="nav">
       <div className="nav__inner">
         <Link to="/" className="nav__logo">
-          <span className="nav__logo-icon">⏳</span>
+          <BrandLogo size={26} className="nav__logo-icon" />
           <span className="nav__logo-text">HOLD</span>
         </Link>
 

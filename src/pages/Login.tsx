@@ -3,6 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { LogIn, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { validateEmail } from '@/lib/validation';
+import { BrandLogo } from '@/components';
 import './Auth.css';
 
 export function Login() {
@@ -53,7 +54,7 @@ export function Login() {
     <div className="auth">
       <div className="auth__card">
         <div className="auth__header">
-          <span className="auth__logo">⏳</span>
+          <BrandLogo size={40} className="auth__logo" />
           <h1>Welcome back</h1>
           <p>Sign in to continue managing your holds</p>
         </div>
