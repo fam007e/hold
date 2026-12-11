@@ -25,9 +25,8 @@
 }
 
 .auth__logo {
-  font-size: 3rem;
   display: block;
-  margin-bottom: 1rem;
+  margin: 0 auto 1rem;
 }
 
 .auth__header h1 {
