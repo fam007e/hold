@@ -13,10 +13,14 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const app = initializeApp(firebaseConfig);
+export const isFirebaseConfigured = Boolean(
+  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId
+);
+
+const app = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
 
 const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY;
-if (appCheckSiteKey && typeof window !== 'undefined') {
+if (app && appCheckSiteKey && typeof window !== 'undefined') {
   initializeAppCheck(app, {
     provider: new ReCaptchaV3Provider(appCheckSiteKey),
     isTokenAutoRefreshEnabled: true,
@@ -24,6 +28,7 @@ if (appCheckSiteKey && typeof window !== 'undefined') {
 }
 
 function createFirestore() {
+  if (!app) return null as unknown as ReturnType<typeof getFirestore>;
   try {
     return initializeFirestore(app, { localCache: persistentLocalCache() });
   } catch {
@@ -31,8 +36,8 @@ function createFirestore() {
   }
 }
 
-export const auth = getAuth(app);
+export const auth = app ? getAuth(app) : (null as unknown as ReturnType<typeof getAuth>);
 export const db = createFirestore();
-export const storage = getStorage(app);
+export const storage = app ? getStorage(app) : (null as unknown as ReturnType<typeof getStorage>);
 
 export default app;

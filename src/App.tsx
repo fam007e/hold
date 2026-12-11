@@ -1,11 +1,13 @@
 import { BrowserRouter, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { Plus, LayoutDashboard, LogOut, Lock } from 'lucide-react';
 import { AuthProvider } from '@/lib/AuthProvider';
+import { isFirebaseConfigured } from '@/lib/firebase';
 import { useAuth } from '@/hooks/useAuth';
 import { HoldsProvider } from '@/lib/HoldsProvider';
 import { NotificationProvider } from '@/lib/NotificationProvider';
 import { useOverdueCheck } from '@/hooks/useOverdueCheck';
 import { Dashboard, HoldDetail, NewHold, Login, Signup } from '@/pages';
+import { ProjectSite } from '@/pages/ProjectSite';
 import './App.css';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -120,6 +122,10 @@ function AppRoutes() {
 }
 
 function App() {
+  if (!isFirebaseConfigured) {
+    return <ProjectSite />;
+  }
+
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AuthProvider>
