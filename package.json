@@ -45,8 +45,9 @@
     "brace-expansion": "^5.0.12",
     "@grpc/grpc-js": "^1.14.5",
     "re2js": "^2.8.7",
-    "minimatch": "^11.0.1",
-    "zod": "^4.6.6"
+    "minimatch": "^11.0.12",
+    "zod": "^4.6.6",
+    "cross-spawn": "^7.1.2"
   },
   "allowScripts": {
     "protobufjs": false,
