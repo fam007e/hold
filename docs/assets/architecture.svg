@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" width="100%" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">HOLD System Architecture</title>
+  <desc id="arch-desc">Client-side zero-knowledge React application communicating with Firebase Auth, Cloud Firestore, and Cloud Storage.</desc>
+  <defs>
+    <style>
+      .bg { fill: #0f172a; }
+      .zone { fill: #1e293b; stroke: #334155; stroke-width: 1.5; rx: 10; }
+      .box { fill: #0f172a; stroke: #475569; stroke-width: 1.5; rx: 8; }
+      .box-accent { fill: #1e1b4b; stroke: #6366f1; stroke-width: 1.5; rx: 8; }
+      .box-fb { fill: #172554; stroke: #3b82f6; stroke-width: 1.5; rx: 8; }
+      .title { font: 700 15px system-ui, -apple-system, sans-serif; fill: #f8fafc; }
+      .subtitle { font: 600 12px system-ui, -apple-system, sans-serif; fill: #94a3b8; text-transform: uppercase; letter-spacing: 0.06em; }
+      .label { font: 600 13px system-ui, -apple-system, sans-serif; fill: #e2e8f0; }
+      .detail { font: 400 11px system-ui, -apple-system, sans-serif; fill: #94a3b8; }
+      .arrow { stroke: #64748b; stroke-width: 1.75; fill: none; marker-end: url(#arrowhead); }
+      .arrow-sec { stroke: #6366f1; stroke-width: 1.75; fill: none; marker-end: url(#arrowhead-sec); }
+    </style>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#64748b" />
+    </marker>
+    <marker id="arrowhead-sec" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#6366f1" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="880" height="420" rx="12" />
+
+  <!-- Client Boundary -->
+  <rect class="zone" x="24" y="24" width="520" height="372" />
+  <text class="subtitle" x="42" y="50">Client Browser (Zero-Knowledge Boundary)</text>
+
+  <!-- UI Layer -->
+  <rect class="box" x="44" y="70" width="220" height="106" />
+  <text class="label" x="60" y="96">React UI &amp; Router</text>
+  <text class="detail" x="60" y="116">Dashboard, HoldDetail, NewHold</text>
+  <text class="detail" x="60" y="134">Login, Signup, Overdue Alerts</text>
+  <text class="detail" x="60" y="152">Validation &amp; Rate Limiting</text>
+
+  <!-- Context / Providers -->
+  <rect class="box" x="304" y="70" width="220" height="106" />
+  <text class="label" x="320" y="96">State Providers</text>
+  <text class="detail" x="320" y="116">AuthProvider (in-memory keys)</text>
+  <text class="detail" x="320" y="134">HoldsProvider (sync &amp; rollover)</text>
+  <text class="detail" x="320" y="152">NotificationProvider</text>
+
+  <!-- Web Crypto -->
+  <rect class="box-accent" x="44" y="212" width="480" height="90" />
+  <text class="label" x="60" y="238">Web Crypto Engine (src/lib/security.ts)</text>
+  <text class="detail" x="60" y="258">PBKDF2-SHA256 (600,000 iterations) -&gt; KEK -&gt; Unwrap Master Keys</text>
+  <text class="detail" x="60" y="276">AES-GCM-256 (96-bit IV) + HMAC-SHA256 (recursive canonicalization)</text>
+
+  <!-- Local Utilities -->
+  <rect class="box" x="44" y="324" width="480" height="52" />
+  <text class="label" x="60" y="348">Client Utilities</text>
+  <text class="detail" x="60" y="365">Leverage Benchmarks, Follow-Up Templates, iCal/CSV/Encrypted Backup Export</text>
+
+  <!-- Firebase Boundary -->
+  <rect class="zone" x="580" y="24" width="276" height="372" />
+  <text class="subtitle" x="598" y="50">Firebase Backend (Blind)</text>
+
+  <rect class="box-fb" x="600" y="70" width="236" height="86" />
+  <text class="label" x="616" y="96">Firebase Auth + App Check</text>
+  <text class="detail" x="616" y="116">Bearer ID Tokens, Email Verification</text>
+  <text class="detail" x="616" y="134">reCAPTCHA v3 Token Attestation</text>
+
+  <rect class="box-fb" x="600" y="182" width="236" height="96" />
+  <text class="label" x="616" y="208">Cloud Firestore (firestore.rules)</text>
+  <text class="detail" x="616" y="228">users/{uid}: keySalt, wrappedKeys</text>
+  <text class="detail" x="616" y="246">holds/{id}: ciphertext + _signature</text>
+  <text class="detail" x="616" y="264">public_benchmarks: anonymous stats</text>
+
+  <rect class="box-fb" x="600" y="304" width="236" height="72" />
+  <text class="label" x="616" y="330">Cloud Storage (storage.rules)</text>
+  <text class="detail" x="616" y="350">users/{uid}/attachments/*.enc</text>
+  <text class="detail" x="616" y="366">10 MB max, AES-GCM encrypted</text>
+
+  <!-- Arrows -->
+  <path class="arrow" d="M 264 123 L 302 123" />
+  <path class="arrow-sec" d="M 414 176 L 414 210" />
+  <path class="arrow" d="M 524 113 L 598 113" />
+  <path class="arrow-sec" d="M 524 242 L 598 230" />
+  <path class="arrow-sec" d="M 524 276 L 598 338" />
+</svg>

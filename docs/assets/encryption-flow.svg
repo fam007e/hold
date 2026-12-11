@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="100%" role="img" aria-labelledby="enc-title enc-desc">
+  <title id="enc-title">Zero-Knowledge Key Wrapping and Record Signing Flow</title>
+  <desc id="enc-desc">Sequence showing PBKDF2 key wrapping, non-exportable master keys, AES-GCM encryption, and HMAC-SHA256 signing.</desc>
+  <defs>
+    <style>
+      .bg { fill: #0f172a; }
+      .card { fill: #1e293b; stroke: #475569; stroke-width: 1.5; rx: 8; }
+      .card-hi { fill: #1e1b4b; stroke: #6366f1; stroke-width: 1.5; rx: 8; }
+      .title { font: 700 14px system-ui, -apple-system, sans-serif; fill: #f8fafc; }
+      .sub { font: 400 11px system-ui, -apple-system, sans-serif; fill: #94a3b8; }
+      .step { font: 700 11px system-ui, -apple-system, sans-serif; fill: #818cf8; text-transform: uppercase; letter-spacing: 0.05em; }
+      .arrow { stroke: #6366f1; stroke-width: 1.75; fill: none; marker-end: url(#arr); }
+    </style>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#6366f1" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="880" height="300" rx="12" />
+
+  <!-- Step 1 -->
+  <rect class="card" x="24" y="36" width="180" height="100" />
+  <text class="step" x="40" y="60">1. Credentials</text>
+  <text class="title" x="40" y="82">Password + Salt</text>
+  <text class="sub" x="40" y="102">128-bit random keySalt</text>
+  <text class="sub" x="40" y="118">stored in users/{uid}</text>
+
+  <!-- Step 2 -->
+  <rect class="card-hi" x="240" y="36" width="190" height="100" />
+  <text class="step" x="256" y="60">2. Key Derivation</text>
+  <text class="title" x="256" y="82">PBKDF2-SHA256</text>
+  <text class="sub" x="256" y="102">600,000 iterations</text>
+  <text class="sub" x="256" y="118">Derives AES-GCM KEK</text>
+
+  <!-- Step 3 -->
+  <rect class="card-hi" x="466" y="36" width="190" height="100" />
+  <text class="step" x="482" y="60">3. Unwrap Keys</text>
+  <text class="title" x="482" y="82">Master Keys</text>
+  <text class="sub" x="482" y="102">AES-256 + HMAC-256</text>
+  <text class="sub" x="482" y="118">Non-exportable in RAM</text>
+
+  <!-- Step 4 -->
+  <rect class="card" x="692" y="36" width="164" height="100" />
+  <text class="step" x="708" y="60">4. Persistence</text>
+  <text class="title" x="708" y="82">Firestore / Blob</text>
+  <text class="sub" x="708" y="102">Ciphertext + 96-bit IV</text>
+  <text class="sub" x="708" y="118">+ _signature (HMAC)</text>
+
+  <!-- Bottom note -->
+  <rect class="card" x="24" y="176" width="832" height="96" />
+  <text class="title" x="44" y="206">Key Rotation &amp; Vault Locking</text>
+  <text class="sub" x="44" y="228">Password changes re-wrap existing master keys with a new KEK and salt without re-encrypting stored holds.</text>
+  <text class="sub" x="44" y="248">Idle timeout (15 min), manual lock, or page reload clears master keys from memory while keeping Firebase session.</text>
+
+  <path class="arrow" d="M 204 86 L 238 86" />
+  <path class="arrow" d="M 430 86 L 464 86" />
+  <path class="arrow" d="M 656 86 L 690 86" />
+</svg>
